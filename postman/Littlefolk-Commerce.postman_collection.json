@@ -1,0 +1,500 @@
+{
+  "info": {
+    "_postman_id": "0e9e7d19-b4f2-4534-88d8-2aa2cc5de022",
+    "name": "Littlefolk Commerce API",
+    "description": "Local API collection for the Littlefolk React + Express + MongoDB Atlas project. Start the API, seed products, then run these requests. Cookie sessions are handled by Postman automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "productId",
+      "value": ""
+    },
+    {
+      "key": "orderNumber",
+      "value": ""
+    },
+    {
+      "key": "customerName",
+      "value": "Postman Customer"
+    },
+    {
+      "key": "customerEmail",
+      "value": "customer@example.com"
+    },
+    {
+      "key": "customerPassword",
+      "value": "ChangeMe-12345"
+    },
+    {
+      "key": "adminEmail",
+      "value": "owner@example.com"
+    },
+    {
+      "key": "adminPassword",
+      "value": "ChangeMe-Admin-12345"
+    },
+    {
+      "key": "adminProductId",
+      "value": ""
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health & catalogue",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('API and database are ready', () => pm.response.to.have.status(200));",
+                  "pm.test('Health response is healthy', () => pm.expect(pm.response.json().status).to.eql('ok')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List products (saves first productId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products?limit=12"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Products endpoint returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Products is an array', () => pm.expect(body.products).to.be.an('array'));",
+                  "if (body.products?.length) pm.collectionVariables.set('productId', body.products[0]._id);",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products?search=mug&limit=12"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Pagination metadata is present', () => pm.expect(pm.response.json().pagination).to.have.property('total')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get product by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product detail returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Detail contains product data', () => pm.expect(pm.response.json().product).to.have.property('price')); "
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customer account & orders",
+      "item": [
+        {
+          "name": "Register customer (run once per email)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{customerName}}\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registration creates a customer', () => pm.response.to.have.status(201));",
+                  "pm.test('Public user object excludes password', () => pm.expect(pm.response.json().user).not.to.have.property('passwordHash')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer login succeeds', () => pm.response.to.have.status(200));",
+                  "pm.test('Login returns public user', () => pm.expect(pm.response.json().user).to.have.property('email')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current customer session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Session cookie authenticates customer', () => pm.response.to.have.status(200));",
+                  "pm.test('Session has customer role', () => pm.expect(pm.response.json().user.role).to.eql('customer')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place cash-on-delivery order (saves orderNumber)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"items\": [{ \"productId\": \"{{productId}}\", \"quantity\": 1 }],\n  \"shippingAddress\": {\n    \"name\": \"{{customerName}}\",\n    \"phone\": \"03001234567\",\n    \"line1\": \"1 Demo Street\",\n    \"city\": \"Lahore\",\n    \"postalCode\": \"54000\",\n    \"country\": \"PK\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order is created', () => pm.response.to.have.status(201));",
+                  "const order = pm.response.json().order;",
+                  "pm.test('Order has order number and total', () => { pm.expect(order.orderNumber).to.be.a('string'); pm.expect(order.total).to.be.a('number'); });",
+                  "pm.collectionVariables.set('orderNumber', order.orderNumber);",
+                  "",
+                  "pm.collectionVariables.set('orderId', order.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer order history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/mine"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Signed-in order history returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Orders response is an array', () => pm.expect(pm.response.json().orders).to.be.an('array')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Look up order by email",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/orders/lookup/{{orderNumber}}?email={{customerEmail}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order lookup returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Order number matches', () => pm.expect(pm.response.json().order.orderNumber).to.eql(pm.collectionVariables.get('orderNumber'))); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout customer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout clears session', () => pm.response.to.have.status(204)); "
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin (login with bootstrap admin credentials first)",
+      "item": [
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login succeeds', () => pm.response.to.have.status(200));",
+                  "pm.test('Account has admin role', () => pm.expect(pm.response.json().user.role).to.eql('admin')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/summary"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin summary returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Summary has order count', () => pm.expect(pm.response.json().summary).to.have.property('orders')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create admin product (saves adminProductId)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Sample Product\",\n  \"description\": \"A sample product created through the Postman collection for API checks.\",\n  \"category\": \"Home\",\n  \"price\": 1500,\n  \"compareAtPrice\": 0,\n  \"image\": \"https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=900&q=80\",\n  \"stock\": 5,\n  \"badge\": \"Test\",\n  \"featuredRank\": 0,\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/products"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin can create product', () => pm.response.to.have.status(201));",
+                  "const product = pm.response.json().product;",
+                  "pm.collectionVariables.set('adminProductId', product._id);",
+                  "pm.test('Created product has slug', () => pm.expect(product.slug).to.be.a('string'));",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archive admin product",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/products/{{adminProductId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product is archived', () => pm.response.to.have.status(200));",
+                  "pm.test('Archive confirmation is returned', () => pm.expect(pm.response.json().message).to.eql('Product archived.')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List admin orders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/orders?limit=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin can list orders', () => pm.response.to.have.status(200));",
+                  "pm.test('Orders response is an array', () => pm.expect(pm.response.json().orders).to.be.an('array')); "
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update order status to confirmed",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"confirmed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{orderId}}/status"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin advances a placed order', () => pm.response.to.have.status(200));",
+                  "pm.test('Order status was updated', () => pm.expect(pm.response.json().order.status).to.eql('confirmed'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

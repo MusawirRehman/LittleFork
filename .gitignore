@@ -1,0 +1,47 @@
+# Dependencies
+**/node_modules/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local Postman credentials
+postman/Littlefolk-Local.postman_environment.json
+
+# Build output and test coverage
+**/dist/
+**/build/
+**/coverage/
+
+# Logs and local runtime data
+*.log
+npm-debug.log*
+yarn-debug.log*
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+*.backup
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Local credentials and secret directories
+*credentials*.json
+*-service-account.json
+**/secrets/
+**/credentials/
+
+# Operating system files
+.DS_Store
+Thumbs.db
