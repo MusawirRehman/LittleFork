@@ -48,6 +48,8 @@ router.get('/google/callback', asyncRoute(async (req, res) => {
   if (user?.googleId && user.googleId !== profile.sub) return res.status(409).json({ message: 'This email is linked to a different Google account.' });
   if (!user) user = new User({ name: profile.name?.trim().slice(0, 100) || email.split('@')[0], email, role: 'customer' });
   user.googleId = profile.sub;
+  user.loginCount = (user.loginCount || 0) + 1;
+  user.lastLoginAt = new Date();
   await user.save();
   createSession(user, res);
   void queueLoginAlert(user);
@@ -57,7 +59,7 @@ router.get('/google/callback', asyncRoute(async (req, res) => {
 router.post('/register', asyncRoute(async (req, res) => {
   const input = z.object({ name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(254).transform(v => v.toLowerCase()), password: z.string().min(8).max(128) }).parse(req.body);
   const passwordHash = await bcrypt.hash(input.password, 12);
-  const user = await User.create({ name: input.name, email: input.email, passwordHash, role: 'customer' });
+  const user = await User.create({ name: input.name, email: input.email, passwordHash, role: 'customer', loginCount: 1, lastLoginAt: new Date() });
   createSession(user, res);
   res.status(201).json({ user: publicUser(user) });
 }));
@@ -67,6 +69,9 @@ router.post('/login', asyncRoute(async (req, res) => {
   const user = await User.findOne({ email: input.email }).select('+passwordHash');
   if (!user) return res.status(404).json({ message: 'No account was found for this email. Please create an account first.' });
   if (!user.isActive || !user.passwordHash || !(await bcrypt.compare(input.password, user.passwordHash))) return res.status(401).json({ message: 'The password is incorrect. Please try again or reset it.' });
+  user.loginCount = (user.loginCount || 0) + 1;
+  user.lastLoginAt = new Date();
+  await user.save();
   createSession(user, res);
   void queueLoginAlert(user);
   res.json({ user: publicUser(user) });

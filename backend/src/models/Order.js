@@ -10,7 +10,7 @@ const orderSchema = new mongoose.Schema({
   subtotal: { type: Number, required: true },
   shipping: { type: Number, default: 0 },
   total: { type: Number, required: true },
-  paymentMethod: { type: String, enum: ['cod', 'easypaisa', 'jazzcash', 'bank_transfer'], default: 'cod' },
+  paymentMethod: { type: String, enum: ['cod', 'easypaisa', 'upaisa', 'jazzcash', 'bank_transfer'], default: 'cod' },
   paymentStatus: { type: String, enum: ['pending', 'paid', 'refunded'], default: 'pending' },
   paymentReference: { type: String, trim: true, maxlength: 120 },
   status: { type: String, enum: ['placed', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'], default: 'placed', index: true },

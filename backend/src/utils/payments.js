@@ -1,7 +1,7 @@
 const labels = {
   cod: 'Cash on delivery',
   easypaisa: 'Easypaisa',
-  jazzcash: 'JazzCash',
+  upaisa: 'Upaisa',
   bank_transfer: 'Bank transfer',
 };
 
@@ -18,9 +18,10 @@ export function getPaymentMethod(id) {
 
   const prefix = id === 'bank_transfer' ? 'BANK' : id.toUpperCase();
   const accountName = process.env[`${prefix}_ACCOUNT_NAME`]?.trim() || 'Littlefolk Store';
-  const accountNumber = process.env[`${prefix}_ACCOUNT_NUMBER`]?.trim() || '0300 1234567';
-  const bankName = id === 'bank_transfer' ? (process.env.BANK_NAME?.trim() || 'Meezan Bank') : '';
-  const iban = id === 'bank_transfer' ? (process.env.BANK_IBAN?.trim() || 'PK12MEZN0001020304050607') : '';
+  const defaultNumber = id === 'bank_transfer' ? '355142178' : '03327210720';
+  const accountNumber = process.env[`${prefix}_ACCOUNT_NUMBER`]?.trim() || defaultNumber;
+  const bankName = id === 'bank_transfer' ? (process.env.BANK_NAME?.trim() || 'UBL Bank') : '';
+  const iban = id === 'bank_transfer' ? (process.env.BANK_IBAN?.trim() || 'PK30UNIL0109000355142178') : '';
 
   const details = [
     bankName && `Bank: ${bankName}`,
@@ -32,7 +33,11 @@ export function getPaymentMethod(id) {
   return {
     id,
     label: labels[id],
-    available: true,
+    available: Boolean(accountNumber),
+    accountName,
+    accountNumber,
+    bankName: bankName || undefined,
+    iban: iban || undefined,
     instructions: `Transfer the order total using ${labels[id]}:\n${details}\n\nEnter your Transaction Reference / ID below before submitting your order.`,
   };
 }

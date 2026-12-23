@@ -6,27 +6,35 @@ import {
   Check,
   ChevronDown,
   Edit,
+  ExternalLink,
   Eye,
   Filter,
+  LogOut,
   Mail,
   PackagePlus,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
+  Send,
   ShieldCheck,
   ShoppingBag,
   Trash2,
+  TrendingUp,
+  Users,
   X,
 } from 'lucide-react';
+import ReceiptModal from './ReceiptModal';
 
 const categories = ['Home', 'Kitchen', 'Wellness', 'Accessories'];
 const money = value => `Rs. ${Number(value || 0).toLocaleString('en-PK')}`;
 const paymentLabels = {
   cod: 'Cash on delivery',
   easypaisa: 'Easypaisa',
-  jazzcash: 'JazzCash',
+  upaisa: 'Upaisa',
+  jazzcash: 'JazzCash (legacy)',
   bank_transfer: 'Bank transfer',
 };
 const orderStatuses = ['all', 'placed', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
@@ -39,12 +47,18 @@ const nextStatuses = {
   cancelled: ['cancelled'],
 };
 
-export default function AdminWorkspace({ onClose, onProductsChanged }) {
-  const [activeTab, setActiveTab] = useState('overview'); // overview, products, orders, messages
+export default function AdminWorkspace({ onClose, onLogout, adminUser, onProductsChanged }) {
+  const [activeTab, setActiveTab] = useState('overview'); // overview, products, orders, users, messages
   const [summary, setSummary] = useState(null);
   const [orders, setOrders] = useState([]);
   const [inquiries, setInquiries] = useState([]);
   const [products, setProducts] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [receiptOrder, setReceiptOrder] = useState(null);
+  const [replyingInquiry, setReplyingInquiry] = useState(null);
+  const [replySubject, setReplySubject] = useState('');
+  const [replyBody, setReplyBody] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -62,6 +76,7 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
 
   // Messages filter
   const [inquiryFilter, setInquiryFilter] = useState('all');
+  const [userSearch, setUserSearch] = useState('');
 
   async function load() {
     setLoading(true);
@@ -71,19 +86,21 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
         fetch('/api/v1/admin/orders?limit=100', { credentials: 'include' }),
         fetch('/api/v1/admin/contact-messages?limit=100', { credentials: 'include' }),
         fetch('/api/v1/admin/products', { credentials: 'include' }),
+        fetch('/api/v1/admin/users?limit=100', { credentials: 'include' }),
       ]);
       if (responses.some(r => r.status === 403 || r.status === 401)) {
         throw new Error('Your admin session has expired. Please sign in again as admin.');
       }
-      const [summaryData, ordersData, inquiriesData, productsData] = await Promise.all(responses.map(r => r.json()));
+      const [summaryData, ordersData, inquiriesData, productsData, usersData] = await Promise.all(responses.map(r => r.json()));
       const failed = responses.findIndex(r => !r.ok);
       if (failed >= 0) {
-        throw new Error([summaryData, ordersData, inquiriesData, productsData][failed].message || 'Could not load admin workspace data.');
+        throw new Error([summaryData, ordersData, inquiriesData, productsData, usersData][failed].message || 'Could not load admin workspace data.');
       }
       setSummary(summaryData.summary);
       setOrders(ordersData.orders || []);
       setInquiries(inquiriesData.messages || []);
       setProducts(productsData.products || []);
+      setUsers(usersData.users || []);
     } catch (err) {
       setMessage(err.message);
     } finally {
@@ -292,6 +309,84 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
     }
   }
 
+  async function deleteOrder(order) {
+    if (!window.confirm(`Permanently delete order ${order.orderNumber}?`)) return;
+    try {
+      const response = await fetch(`/api/v1/admin/orders/${order._id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not delete order.');
+      setMessage(`Order ${order.orderNumber} deleted.`);
+      await load();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function toggleUserActive(targetUser) {
+    try {
+      const response = await fetch(`/api/v1/admin/users/${targetUser._id}/status`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !targetUser.isActive }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not update user status.');
+      setMessage(`User "${targetUser.email}" ${data.user.isActive ? 'activated' : 'disabled'}.`);
+      await load();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function deleteUser(targetUser) {
+    if (!window.confirm(`Remove user "${targetUser.email}"?`)) return;
+    try {
+      const response = await fetch(`/api/v1/admin/users/${targetUser._id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not remove user.');
+      setMessage(`User "${targetUser.email}" removed.`);
+      await load();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  function openReplyModal(item) {
+    setReplyingInquiry(item);
+    setReplySubject(`Re: ${item.subject}${item.orderNumber ? ` (Order ${item.orderNumber})` : ''}`);
+    setReplyBody(`Hi ${item.name},\n\nThank you for contacting Littlefolk.\n\n\nBest regards,\n${adminUser?.name || 'Musawir Rehman'}\nLittlefolk Store`);
+  }
+
+  async function sendEmailReply(event) {
+    event.preventDefault();
+    if (!replyingInquiry) return;
+    setSendingReply(true);
+    try {
+      const response = await fetch(`/api/v1/admin/contact-messages/${replyingInquiry._id}/reply`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject: replySubject, reply: replyBody }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not send email reply.');
+      setMessage(data.delivery === 'sent' ? `Email reply sent directly to ${replyingInquiry.email}!` : `Email reply queued for ${replyingInquiry.email} and marked resolved.`);
+      setReplyingInquiry(null);
+      await load();
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setSendingReply(false);
+    }
+  }
+
   // Filtered Products
   const visibleProducts = useMemo(() => {
     return products.filter(p => {
@@ -319,6 +414,12 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
     });
   }, [inquiries, inquiryFilter]);
 
+  const visibleUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(u => `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(q));
+  }, [users, userSearch]);
+
   return (
     <div className="admin-screen">
       {/* Top Admin Header */}
@@ -343,16 +444,24 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
           <button className={`admin-nav-tab ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
             <ShoppingBag size={15} /> <span>Orders ({orders.length})</span>
           </button>
+          <button className={`admin-nav-tab ${activeTab === 'users' ? 'active' : ''}`} onClick={() => setActiveTab('users')}>
+            <Users size={15} /> <span>Users ({users.length})</span>
+          </button>
           <button className={`admin-nav-tab ${activeTab === 'messages' ? 'active' : ''}`} onClick={() => setActiveTab('messages')}>
             <Mail size={15} /> <span>Messages ({inquiries.length})</span>
           </button>
         </nav>
 
         <div className="admin-header-right">
-          <span className="admin-live-pill"><ShieldCheck size={14} /> Admin Only</span>
+          <span className="admin-live-pill" title={adminUser?.email}><ShieldCheck size={14} /> {adminUser?.name || 'Admin'}</span>
           <button className="icon-button admin-refresh-btn" onClick={() => load()} title="Refresh Data" aria-label="Refresh">
             <RefreshCw size={16} className={loading ? 'spin' : ''} />
           </button>
+          {onLogout && (
+            <button type="button" className="admin-logout-btn" onClick={onLogout} title="Sign out of Admin">
+              <LogOut size={15} /> <span>Logout</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -399,7 +508,7 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                 <div className="kpi-info">
                   <span>Total Orders</span>
                   <b>{summary?.orders ?? '—'}</b>
-                  <small>{orders.filter(o => o.status === 'placed').length} awaiting confirmation</small>
+                  <small>{orders.filter(o => o.status === 'placed').length} pending · {summary?.cancelledOrders ?? orders.filter(o => o.status === 'cancelled').length} cancelled</small>
                 </div>
               </div>
               <div className="admin-kpi-card">
@@ -408,6 +517,22 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                   <span>Active Products</span>
                   <b>{summary?.activeProducts ?? '—'}</b>
                   <small>{products.length} total pieces in catalog</small>
+                </div>
+              </div>
+              <div className="admin-kpi-card">
+                <div className="kpi-icon"><TrendingUp size={22} /></div>
+                <div className="kpi-info">
+                  <span>Products Sold</span>
+                  <b>{summary?.unitsSold ?? 0}</b>
+                  <small>Total units ordered (non-cancelled)</small>
+                </div>
+              </div>
+              <div className="admin-kpi-card">
+                <div className="kpi-icon"><Users size={22} /></div>
+                <div className="kpi-info">
+                  <span>Registered Users</span>
+                  <b>{summary?.totalUsers ?? users.length}</b>
+                  <small>{summary?.customerCount ?? 0} customers · {summary?.totalLogins ?? 0} total logins</small>
                 </div>
               </div>
               <div className="admin-kpi-card">
@@ -420,29 +545,59 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
               </div>
             </div>
 
-            {/* Recent Orders Overview */}
-            <div className="admin-panel" style={{ marginTop: '24px' }}>
-              <div className="admin-panel-title">
-                <div>
-                  <h2>Recent Orders</h2>
-                  <p>Latest customer purchases and current fulfillment status.</p>
-                </div>
-                <button className="text-link" onClick={() => setActiveTab('orders')}>View all orders →</button>
-              </div>
-              <div className="admin-orders-list">
-                {orders.slice(0, 6).map(order => (
-                  <div className="admin-order-card" key={order._id}>
-                    <div className="order-main-info">
-                      <b>{order.orderNumber}</b>
-                      <span>{order.email}</span>
-                      <small>{new Date(order.createdAt).toLocaleDateString()} · {money(order.total)} · {paymentLabels[order.paymentMethod] || order.paymentMethod}</small>
-                    </div>
-                    <div className="order-badges">
-                      <span className={`status-pill status-${order.status}`}>{order.status}</span>
-                      <span className={`payment-pill payment-${order.paymentStatus}`}>{order.paymentStatus}</span>
-                    </div>
+            {/* Recent Orders & Top Selling Products */}
+            <div className="admin-overview-split">
+              <div className="admin-panel">
+                <div className="admin-panel-title">
+                  <div>
+                    <h2>Recent Orders</h2>
+                    <p>Latest customer purchases and current fulfillment status.</p>
                   </div>
-                ))}
+                  <button className="text-link" onClick={() => setActiveTab('orders')}>View all orders →</button>
+                </div>
+                <div className="admin-orders-list">
+                  {orders.slice(0, 6).map(order => (
+                    <div className="admin-order-card" key={order._id}>
+                      <div className="order-main-info">
+                        <b>{order.orderNumber}</b>
+                        <span>{order.email}</span>
+                        <small>{new Date(order.createdAt).toLocaleDateString()} · {money(order.total)} · {paymentLabels[order.paymentMethod] || order.paymentMethod}</small>
+                      </div>
+                      <div className="order-badges">
+                        <span className={`status-pill status-${order.status}`}>{order.status}</span>
+                        <span className={`payment-pill payment-${order.paymentStatus}`}>{order.paymentStatus}</span>
+                        <button type="button" className="print-receipt-btn" onClick={() => setReceiptOrder(order)} title="Print Receipt">
+                          <Printer size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="admin-panel">
+                <div className="admin-panel-title">
+                  <div>
+                    <h2>Top Selling Products</h2>
+                    <p>Best-performing items by units sold.</p>
+                  </div>
+                  <button className="text-link" onClick={() => setActiveTab('products')}>Manage catalog →</button>
+                </div>
+                <div className="top-products-list">
+                  {summary?.topProducts?.length ? (
+                    summary.topProducts.map((item, idx) => (
+                      <div className="top-product-row" key={idx}>
+                        <div>
+                          <b>{item.name}</b>
+                          <div><small>{item.unitsSold} units sold</small></div>
+                        </div>
+                        <b>{money(item.revenue)}</b>
+                      </div>
+                    ))
+                  ) : (
+                    <p style={{ fontSize: '13px', color: '#798a7e', margin: 0 }}>No completed sales data yet.</p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -636,6 +791,13 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                       <div className="order-shipping-block">
                         <small>DELIVERY ADDRESS</small>
                         <p>{order.shippingAddress?.line1}, {order.shippingAddress?.city} {order.shippingAddress?.postalCode}</p>
+                        {order.status === 'cancelled' && (
+                          <p style={{ marginTop: '6px', color: '#a32f25', fontWeight: 600 }}>
+                            Cancelled {order.cancelledAt ? `on ${new Date(order.cancelledAt).toLocaleString()}` : ''}
+                            {order.cancellationSource ? ` (${order.cancellationSource})` : ''}
+                            {order.cancelledByEmail ? ` · ${order.cancelledByEmail}` : ''}
+                          </p>
+                        )}
                       </div>
 
                       {/* Items */}
@@ -679,6 +841,14 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                         </select>
                       </div>
 
+                      <button
+                        type="button"
+                        className="print-receipt-btn"
+                        onClick={() => setReceiptOrder(order)}
+                      >
+                        <Printer size={14} /> Print Receipt
+                      </button>
+
                       {order.status !== 'cancelled' && order.status !== 'delivered' && (
                         <button
                           className="cancel-order-quick-btn"
@@ -691,6 +861,15 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                           Cancel Order
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        className="action-btn delete-btn"
+                        onClick={() => deleteOrder(order)}
+                        title="Delete Order"
+                      >
+                        <Trash2 size={14} /> <span>Delete</span>
+                      </button>
                     </div>
                   </article>
                 ))
@@ -705,7 +884,102 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
           </div>
         )}
 
-        {/* TAB 4: CUSTOMER MESSAGES & FEEDBACK (CRUD) */}
+        {/* TAB 4: USERS & LOGIN ACTIVITY */}
+        {activeTab === 'users' && (
+          <div className="admin-tab-pane">
+            <div className="admin-section-header">
+              <div>
+                <div className="eyebrow"><span /> STORE VISITORS &amp; ACCOUNTS</div>
+                <h1>Registered Users ({users.length})</h1>
+                <p>See how many users have entered the store, their login counts, orders, and account status.</p>
+              </div>
+            </div>
+
+            <div className="admin-search-input" style={{ marginBottom: '16px', maxWidth: '420px' }}>
+              <Search size={16} />
+              <input
+                placeholder="Search users by name, email, or role..."
+                value={userSearch}
+                onChange={e => setUserSearch(e.target.value)}
+              />
+              {userSearch && <button onClick={() => setUserSearch('')}><X size={14} /></button>}
+            </div>
+
+            <div className="admin-products-table-wrap">
+              {visibleUsers.length ? (
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th>Logins</th>
+                      <th>Orders</th>
+                      <th>Total Spent</th>
+                      <th>Last Entered</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleUsers.map(u => (
+                      <tr key={u._id}>
+                        <td>
+                          <b>{u.name}</b>
+                          <div><small style={{ color: '#657467' }}>{u.email}</small></div>
+                        </td>
+                        <td><span className="category-pill" style={{ textTransform: 'capitalize' }}>{u.role}</span></td>
+                        <td><b>{u.loginCount || 0}</b></td>
+                        <td>
+                          <b>{u.orderCount || 0}</b>
+                          {u.cancelledCount > 0 && <div><small style={{ color: '#a32f25' }}>{u.cancelledCount} cancelled</small></div>}
+                        </td>
+                        <td><b>{money(u.totalSpent || 0)}</b></td>
+                        <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
+                        <td>
+                          <span className={`status-pill ${u.isActive ? 'status-confirmed' : 'status-cancelled'}`}>
+                            {u.isActive ? 'Active' : 'Disabled'}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {u.role === 'admin' ? (
+                            <span className="category-pill">Owner (Protected)</span>
+                          ) : (
+                            <div className="table-actions-cell">
+                              <button
+                                type="button"
+                                className="action-btn edit-btn"
+                                title={u.isActive ? 'Block this user from signing in' : 'Allow this user to sign in'}
+                                onClick={() => toggleUserActive(u)}
+                              >
+                                {u.isActive ? 'Disable' : 'Activate'}
+                              </button>
+                              <button
+                                type="button"
+                                className="action-btn delete-btn"
+                                title="Delete user account"
+                                onClick={() => deleteUser(u)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="admin-empty-state">
+                  <Users size={32} />
+                  <h3>No registered users yet</h3>
+                  <p>Customer and admin accounts will appear here.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: CUSTOMER MESSAGES & FEEDBACK (CRUD) */}
         {activeTab === 'messages' && (
           <div className="admin-tab-pane">
             <div className="admin-section-header">
@@ -743,9 +1017,9 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                         <small>{item.name} &lt;{item.email}&gt; · {new Date(item.createdAt).toLocaleString()}</small>
                       </div>
                       <div className="msg-actions">
-                        <a className="msg-reply-btn" href={`mailto:${item.email}?subject=${encodeURIComponent(`Re: ${item.subject}`)}`}>
+                        <button type="button" className="msg-reply-btn" onClick={() => openReplyModal(item)}>
                           <Mail size={13} /> Reply by Email
-                        </a>
+                        </button>
                         <select
                           className="msg-status-select"
                           value={item.status}
@@ -761,6 +1035,15 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
                     </div>
                     <div className="message-card-body">
                       <p>{item.message}</p>
+                      {item.adminReply && (
+                        <div className="admin-sent-reply-box">
+                          <small>
+                            REPLIED BY {item.repliedBy || adminUser?.email || 'Admin'}
+                            {item.repliedAt ? ` · ${new Date(item.repliedAt).toLocaleString()}` : ''}
+                          </small>
+                          <p>{item.adminReply}</p>
+                        </div>
+                      )}
                     </div>
                   </article>
                 ))
@@ -910,6 +1193,48 @@ export default function AdminWorkspace({ onClose, onProductsChanged }) {
           </div>
         </div>
       )}
+      {replyingInquiry && (
+        <div className="overlay modal-overlay admin-modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setReplyingInquiry(null); }}>
+          <div className="admin-dialog-card">
+            <button className="modal-close icon-button" onClick={() => setReplyingInquiry(null)}><X size={19} /></button>
+            <div className="eyebrow"><span /> EMAIL COMPOSER</div>
+            <h2>Reply to {replyingInquiry.name}</h2>
+            <form className="admin-dialog-form" onSubmit={sendEmailReply}>
+              <div className="email-compose-meta">
+                <div><span>From:</span> <b>{adminUser?.name || 'Musawir Rehman'} &lt;{adminUser?.email || 'musawirrehman0808@gmail.com'}&gt;</b></div>
+                <div><span>To:</span> <b>{replyingInquiry.name} &lt;{replyingInquiry.email}&gt;</b></div>
+              </div>
+              <label>
+                Subject *
+                <input value={replySubject} onChange={e => setReplySubject(e.target.value)} required minLength="2" maxLength="200" />
+              </label>
+              <label>
+                Message *
+                <textarea value={replyBody} onChange={e => setReplyBody(e.target.value)} required minLength="2" maxLength="4000" rows="7" />
+              </label>
+              <div className="admin-dialog-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <a
+                  className="admin-btn-secondary"
+                  href={`mailto:${replyingInquiry.email}?subject=${encodeURIComponent(replySubject)}&body=${encodeURIComponent(replyBody)}`}
+                >
+                  <ExternalLink size={14} /> Open Mail App
+                </a>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button type="button" className="admin-btn-secondary" onClick={() => setReplyingInquiry(null)}>Cancel</button>
+                  <button className="admin-btn-primary" disabled={sendingReply}>
+                    <Send size={15} /> {sendingReply ? 'Sending Email...' : 'Send Email Reply'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      <ReceiptModal
+        order={receiptOrder}
+        paymentLabels={paymentLabels}
+        onClose={() => setReceiptOrder(null)}
+      />
     </div>
   );
 }

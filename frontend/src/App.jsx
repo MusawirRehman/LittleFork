@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Eye, EyeOff, Heart, Leaf, LogIn, LogOut, Menu, MessageCircle, Minus, Package, Phone, Plus, Search, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Truck, UserRound, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Eye, EyeOff, Github, Heart, Instagram, Leaf, Linkedin, LogIn, LogOut, Menu, MessageCircle, Minus, Package, Phone, Plus, Printer, Search, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Truck, UserRound, X } from 'lucide-react';
 import { demoProducts } from './data/products';
 import AdminWorkspace from './components/AdminWorkspace';
+import ReceiptModal from './components/ReceiptModal';
 import InfoPage, { infoPages } from './pages/InfoPage';
 
 const categories = ['All pieces', 'Home', 'Kitchen', 'Wellness', 'Accessories'];
 const money = (value) => `Rs. ${Number(value).toLocaleString('en-PK')}`;
 const formValue = (form, name) => form.elements.namedItem(name)?.value?.trim() || '';
 const productSlug = product => product.slug || product.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const thumbUrl = url => (url && url.includes('images.unsplash.com')) ? url.replace(/w=\d+/g, 'w=540').replace(/q=\d+/g, 'q=75') : url;
+const TikTokIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" />
+  </svg>
+);
 const socialProfiles = [
-  { label: 'Instagram', text: 'ig', href: import.meta.env.VITE_INSTAGRAM_URL || '' },
-  { label: 'Pinterest', text: 'p', href: import.meta.env.VITE_PINTEREST_URL || '' },
-  { label: 'TikTok', text: 'tk', href: import.meta.env.VITE_TIKTOK_URL || '' },
+  { label: 'GitHub', icon: <Github size={15} />, href: import.meta.env.VITE_GITHUB_URL || 'https://github.com/' },
+  { label: 'LinkedIn', icon: <Linkedin size={15} />, href: import.meta.env.VITE_LINKEDIN_URL || 'https://www.linkedin.com/' },
+  { label: 'TikTok', icon: <TikTokIcon />, href: import.meta.env.VITE_TIKTOK_URL || 'https://www.tiktok.com/' },
+  { label: 'Instagram', icon: <Instagram size={15} />, href: import.meta.env.VITE_INSTAGRAM_URL || 'https://www.instagram.com/' },
 ];
 const infoSlugFromPath = () => { const match = window.location.pathname.match(/^\/pages\/([^/]+)\/?$/); return match && infoPages[decodeURIComponent(match[1])] ? decodeURIComponent(match[1]) : ''; };
 const storedList = key => { try { const value = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } };
@@ -36,13 +44,17 @@ function App() {
   const [checkoutError, setCheckoutError] = useState('');
   const [orderSuccess, setOrderSuccess] = useState(null);
   const [paymentMethods, setPaymentMethods] = useState([
-    { id: 'cod', label: 'Cash on delivery', available: true, instructions: 'Pay the full order total in cash directly to the courier when your parcel arrives at your address.' },
-    { id: 'easypaisa', label: 'Easypaisa', available: true, instructions: 'Transfer the order total using Easypaisa:\nAccount Title: Littlefolk Store\nMobile Number: 0300 1234567\n\nEnter your Transaction Reference / ID below before submitting your order.' },
-    { id: 'jazzcash', label: 'JazzCash', available: true, instructions: 'Transfer the order total using JazzCash:\nAccount Title: Littlefolk Store\nMobile Number: 0300 1234567\n\nEnter your Transaction Reference / ID below before submitting your order.' },
-    { id: 'bank_transfer', label: 'Bank transfer', available: true, instructions: 'Transfer the order total using Bank Transfer:\nBank: Meezan Bank\nAccount Title: Littlefolk Store\nAccount Number: 01020304050607\nIBAN: PK12MEZN0001020304050607\n\nEnter your Transaction Reference / ID below before submitting your order.' },
+    { id: 'cod', label: 'Cash on delivery', available: true, instructions: 'Pay the full order total in cash directly to the courier when your parcel arrives.' },
+    { id: 'easypaisa', label: 'Easypaisa', available: true, instructions: 'Transfer the order total using Easypaisa:\nAccount Title: Littlefolk Store\nAccount / Mobile Number: 03327210720\n\nEnter your Transaction Reference / ID below before submitting your order.' },
+    { id: 'upaisa', label: 'Upaisa', available: true, instructions: 'Transfer the order total using Upaisa:\nAccount Title: Littlefolk Store\nAccount / Mobile Number: 03327210720\n\nEnter your Transaction Reference / ID below before submitting your order.' },
+    { id: 'bank_transfer', label: 'Bank transfer', available: true, instructions: 'Transfer the order total using Bank transfer:\nBank: UBL Bank\nAccount Title: Littlefolk Store\nAccount / Mobile Number: 355142178\nIBAN: PK30UNIL0109000355142178\n\nEnter your Transaction Reference / ID below before submitting your order.' },
   ]);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [email, setEmail] = useState('');
+  const [checkoutEmail, setCheckoutEmail] = useState('');
+  const [adminLoginError, setAdminLoginError] = useState('');
+  const [adminLoginBusy, setAdminLoginBusy] = useState(false);
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
@@ -71,6 +83,7 @@ function App() {
   const [trackingError, setTrackingError] = useState('');
 
   const [adminOpen, setAdminOpen] = useState(() => window.location.pathname === '/admin');
+  const [receiptOrder, setReceiptOrder] = useState(null);
   const [supportContact, setSupportContact] = useState({ whatsAppNumber: '923001234567', phone: '+92 300 1234567' });
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
@@ -83,9 +96,22 @@ function App() {
   useEffect(() => {
     void loadProducts();
     fetch('/api/v1/auth/me', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(data => { if (data?.user) { setUser(data.user); setEmail(data.user.email); } }).catch(() => {}).finally(() => setAuthChecked(true));
-    fetch('/api/v1/storefront/contact').then(r => r.ok ? r.json() : null).then(data => { if (data) setSupportContact(data); }).catch(() => {});
-    fetch('/api/v1/storefront/payment-methods').then(r => r.ok ? r.json() : null).then(data => { if (data?.paymentMethods?.length) setPaymentMethods(data.paymentMethods.map(m => ({ ...m, available: true }))); }).catch(() => {});
-    fetch('/api/v1/auth/providers').then(r => r.ok ? r.json() : null).then(data => setGoogleEnabled(Boolean(data?.google))).catch(() => {});
+    fetch('/api/v1/storefront/bootstrap')
+      .then(async r => {
+        if (r.ok) return r.json();
+        const [contactRes, payRes, provRes] = await Promise.all([
+          fetch('/api/v1/storefront/contact').then(res => res.ok ? res.json() : null).catch(() => null),
+          fetch('/api/v1/storefront/payment-methods').then(res => res.ok ? res.json() : null).catch(() => null),
+          fetch('/api/v1/auth/providers').then(res => res.ok ? res.json() : null).catch(() => null),
+        ]);
+        return { contact: contactRes, paymentMethods: payRes?.paymentMethods, providers: provRes };
+      })
+      .then(data => {
+        if (data?.contact) setSupportContact(data.contact);
+        if (data?.paymentMethods?.length) setPaymentMethods(data.paymentMethods);
+        if (data?.providers) setGoogleEnabled(Boolean(data.providers.google));
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -176,11 +202,13 @@ function App() {
         const data = await response.json();
         allProducts.push(...(data.products || []));
       }
-      setProducts(allProducts);
-      setCart(current => current.map(item => {
-        const fresh = allProducts.find(product => product._id === item.product._id) || allProducts.find(product => product.name.toLowerCase() === String(item.product.name || '').toLowerCase());
-        return fresh ? { ...item, product: fresh, quantity: Math.min(item.quantity, fresh.stock, 10) } : item;
-      }).filter(item => /^[0-9a-f]{24}$/i.test(item.product._id) && item.quantity > 0));
+      if (allProducts.length > 0) {
+        setProducts(allProducts);
+        setCart(current => current.map(item => {
+          const fresh = allProducts.find(product => product._id === item.product._id) || allProducts.find(product => product.name.toLowerCase() === String(item.product.name || '').toLowerCase());
+          return fresh ? { ...item, product: fresh, quantity: Math.min(item.quantity, fresh.stock, 10) } : item;
+        }).filter(item => item.quantity > 0));
+      }
     } catch {}
   }
 
@@ -190,6 +218,8 @@ function App() {
       const found = current.find(item => item.product._id === product._id);
       return found ? current.map(item => item.product._id === product._id ? { ...item, quantity: Math.min(item.quantity + 1, product.stock, 10) } : item) : [...current, { product, quantity: 1 }];
     });
+    setOrderSuccess(null);
+    setCheckout(false);
     setNotice(`${product.name} added to your bag`);
     setDrawer(true);
   }
@@ -228,13 +258,15 @@ function App() {
   async function placeOrder(event) {
     event.preventDefault(); setBusy(true); setCheckoutError('');
     const form = event.currentTarget;
+    const submittedEmail = formValue(form, 'email') || checkoutEmail;
     try {
-      const response = await fetch('/api/v1/orders', { method: 'POST', credentials: user ? 'include' : 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: formValue(form, 'email') || email, items: cart.map(item => ({ productId: item.product._id, quantity: item.quantity })), shippingAddress: { name: formValue(form, 'name'), phone: formValue(form, 'phone'), line1: formValue(form, 'address'), city: formValue(form, 'city'), postalCode: formValue(form, 'postal'), country: 'PK' }, paymentMethod, paymentReference: formValue(form, 'paymentReference') }) });
+      const response = await fetch('/api/v1/orders', { method: 'POST', credentials: user ? 'include' : 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: submittedEmail, items: cart.map(item => ({ productId: item.product._id, name: item.product.name, quantity: item.quantity })), shippingAddress: { name: formValue(form, 'name'), phone: formValue(form, 'phone'), line1: formValue(form, 'address'), city: formValue(form, 'city'), postalCode: formValue(form, 'postal'), country: 'PK' }, paymentMethod, paymentReference: formValue(form, 'paymentReference') }) });
       let data = null;
       try { data = await response.json(); } catch { /* Non-JSON response */ }
       if (!data) throw new Error(response.status >= 500 ? 'The shop server could not be reached. Please try again shortly.' : 'The server returned an invalid response. Please try again.');
-      if (!response.ok) { const fields = data.issues?.map(issue => issue.field).filter(Boolean) || []; const fieldMessage = fields.length ? `Please check: ${[...new Set(fields)].join(', ')}.` : ''; throw new Error(data.message === 'Please check the submitted fields.' ? (fieldMessage || 'Please check your name, email, phone, address, city and postal code, then try again.') : (data.message || 'Your order could not be placed. Please try again.')); }
-      setCart([]); setOrderSuccess({ ...data.order, notification: data.notification }); setCheckout(false);
+      if (!response.ok) { const firstIssue = data.issues?.[0]?.message; const fields = data.issues?.map(issue => issue.field).filter(Boolean) || []; const fieldMessage = fields.length ? `Please check: ${[...new Set(fields)].join(', ')}.` : ''; throw new Error(data.message === 'Please check the submitted fields.' ? (firstIssue || fieldMessage || 'Please check your name, email, phone, address, city and postal code, then try again.') : (data.message || 'Your order could not be placed. Please try again.')); }
+      setCart([]); setCheckoutEmail(''); setOrderSuccess({ ...data.order, notification: data.notification }); setCheckout(false);
+      void loadProducts();
       if (user) void loadAccountOrders(1, false);
     } catch (error) { setCheckoutError(error.message || 'Please try again.'); }
     finally { setBusy(false); }
@@ -265,7 +297,7 @@ function App() {
     const orderNumber = formValue(form, 'orderNumber');
     const address = formValue(form, 'email');
     try {
-      const response = await fetch(`/api/v1/orders/lookup/${encodeURIComponent(orderNumber)}?email=${encodeURIComponent(address)}`);
+      const response = await fetch(`/api/v1/orders/lookup/${encodeURIComponent(orderNumber)}?email=${encodeURIComponent(address)}`, { credentials: 'include' });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.order) throw new Error(data?.message || 'Order details could not be loaded. Please check your order number and email.');
       setTrackingNumber(orderNumber); setTrackingEmail(address); setTrackedOrder(data.order); setEditingTrackedOrder(false);
@@ -279,10 +311,11 @@ function App() {
     if (!num || !em || !window.confirm(`Cancel order ${num}?`)) return;
     setTrackingBusy(true); setTrackingError('');
     try {
-      const response = await fetch(`/api/v1/orders/lookup/${encodeURIComponent(num)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em }) });
+      const response = await fetch(`/api/v1/orders/lookup/${encodeURIComponent(num)}/cancel`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em }) });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.order) throw new Error(data?.message || 'The order could not be cancelled. Please try again.');
       setTrackedOrder(data.order); setEditingTrackedOrder(false); setNotice(data.notification === 'queued' ? 'Order cancelled. A cancellation email is on its way.' : 'Order cancelled successfully.');
+      void loadProducts();
       if (user) await loadAccountOrders(1, false);
     } catch (error) { setTrackingError(error.message || 'Please try again.'); }
     finally { setTrackingBusy(false); }
@@ -296,10 +329,11 @@ function App() {
     try {
       const num = trackingNumber || trackedOrder?.orderNumber;
       const em = trackingEmail || trackedOrder?.email || email;
-      const response = await fetch(`/api/v1/orders/lookup/${encodeURIComponent(num)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em, items, shippingAddress: { name: formValue(form, 'customerName'), phone: formValue(form, 'phone'), line1: formValue(form, 'address'), city: formValue(form, 'city'), postalCode: formValue(form, 'postalCode'), country: trackedOrder?.shippingAddress?.country || 'PK' } }) });
+      const response = await fetch(`/api/v1/orders/lookup/${encodeURIComponent(num)}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em, items, shippingAddress: { name: formValue(form, 'customerName'), phone: formValue(form, 'phone'), line1: formValue(form, 'address'), city: formValue(form, 'city'), postalCode: formValue(form, 'postalCode'), country: trackedOrder?.shippingAddress?.country || 'PK' } }) });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.order) throw new Error(data?.message || 'Order changes could not be saved. Please try again.');
       setTrackedOrder(data.order); setEditingTrackedOrder(false); setNotice(data.notification === 'queued' ? 'Order update saved. Revised confirmation email is on its way.' : 'Order update saved successfully.');
+      void loadProducts();
       if (user) await loadAccountOrders(1, false);
     } catch (error) { setTrackingError(error.message || 'Please try again.'); }
     finally { setTrackingBusy(false); }
@@ -328,14 +362,22 @@ function App() {
         if (shortPassword) throw new Error('Password must be at least 8 characters.');
         throw new Error(data.message || 'Could not sign in.');
       }
-      setUser(data.user); setEmail(data.user.email); setAuthError('');
+      setUser(data.user);
+      setEmail(data.user.email);
+      setTrackedOrder(null);
+      setTrackingEmail('');
+      setTrackingNumber('');
+      setOrderSuccess(null);
+      setAuthError('');
+      setShowAccount(false);
       if (authMode === 'register') {
-        setShowAccount(false);
         setNotice('Welcome to Littlefolk! Your account has been created.');
         navigatePage('/');
       } else {
-        setShowAccount(false);
         setNotice('You are signed in. Welcome back to Littlefolk!');
+        if (window.location.pathname !== '/' && window.location.pathname !== '/admin') {
+          navigatePage('/');
+        }
       }
       await loadAccountOrders(1, false, data.user);
     } catch (error) { setAuthError(error.message || 'Please try again.'); }
@@ -373,9 +415,49 @@ function App() {
     } catch (error) { setAuthError(error.message || 'Please try again.'); }
   }
 
+  async function submitAdminLogin(event) {
+    event.preventDefault();
+    setAdminLoginError('');
+    setAdminLoginBusy(true);
+    const form = event.currentTarget;
+    try {
+      const response = await fetch('/api/v1/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: form.email.value, password: form.password.value }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Invalid admin email or password.');
+      if (data.user?.role !== 'admin') {
+        await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+        throw new Error('This account does not have admin access. Enter the admin email and password.');
+      }
+      setUser(data.user);
+      setEmail(data.user.email);
+      setAdminLoginError('');
+      setNotice('Welcome to the Littlefolk Admin Dashboard.');
+    } catch (error) {
+      setAdminLoginError(error.message || 'Could not sign in to admin panel.');
+    } finally {
+      setAdminLoginBusy(false);
+    }
+  }
+
   async function signOut() {
     await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
-    setUser(null); setAccountOrders([]); setAccountPagination({ page: 1, pages: 1, total: 0 }); setShowAccount(false); setNotice('You are signed out.');
+    setUser(null);
+    setEmail('');
+    setCheckoutEmail('');
+    setAccountOrders([]);
+    setAccountPagination({ page: 1, pages: 1, total: 0 });
+    setTrackedOrder(null);
+    setTrackingEmail('');
+    setTrackingNumber('');
+    setTrackingError('');
+    setOrderSuccess(null);
+    setShowAccount(false);
+    setNotice('You are signed out.');
   }
 
   async function changePassword(event) {
@@ -388,7 +470,9 @@ function App() {
   }
 
   function openAccount() {
-    setAuthError(''); setShowAccount(true);
+    setAuthError('');
+    setAuthNotice('');
+    setShowAccount(true);
   }
 
   function openAdmin() {
@@ -400,6 +484,58 @@ function App() {
   function closeAdmin() {
     window.history.pushState({}, '', '/');
     setAdminOpen(false);
+  }
+
+  if (adminOpen) {
+    return (
+      <>
+        {!authChecked && (
+          <div className="admin-access-gate">
+            <div className="admin-login-card" style={{ textAlign: 'center' }}>
+              <div className="admin-login-badge"><ShieldCheck size={14} /> LITTLEFOLK ADMIN</div>
+              <h1>Loading…</h1>
+            </div>
+          </div>
+        )}
+        {authChecked && user?.role === 'admin' && (
+          <AdminWorkspace onClose={closeAdmin} onLogout={signOut} adminUser={user} onProductsChanged={loadProducts} />
+        )}
+        {authChecked && user?.role !== 'admin' && (
+          <div className="admin-access-gate">
+            <section className="admin-login-card">
+              <div className="admin-login-badge"><ShieldCheck size={14} /> ADMIN PORTAL</div>
+              <h1>Admin Sign In</h1>
+              <p>{user ? `Signed in as ${user.email}. Please sign in with an admin account to continue.` : 'Sign in with your admin email and password to continue.'}</p>
+              <form className="auth-form" onSubmit={submitAdminLogin}>
+                <label>Email address<input type="email" name="email" required autoComplete="email" placeholder="Enter admin email" /></label>
+                <label>
+                  Password
+                  <div className="password-input-wrap">
+                    <input type={showAdminPassword ? 'text' : 'password'} name="password" required minLength="8" autoComplete="current-password" placeholder="Enter password" />
+                    <button type="button" className="password-eye-btn" onClick={() => setShowAdminPassword(!showAdminPassword)} aria-label="Toggle password visibility">
+                      {showAdminPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </label>
+                {adminLoginError && <div className="auth-error" role="alert">{adminLoginError}</div>}
+                <button className="checkout-button" disabled={adminLoginBusy}>
+                  {adminLoginBusy ? 'Signing in…' : 'Sign in'} <ArrowRight size={15} />
+                </button>
+              </form>
+              <div className="auth-bottom-footer">
+                {user && (
+                  <button type="button" className="auth-text-button" style={{ margin: 0 }} onClick={signOut}>
+                    Sign out of {user.email}
+                  </button>
+                )}
+                <button type="button" className="auth-text-button" style={{ margin: 0 }} onClick={closeAdmin}>Back to Store</button>
+              </div>
+            </section>
+          </div>
+        )}
+        {notice && <div className="toast" role="status"><Check size={16} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={14} /></button></div>}
+      </>
+    );
   }
 
   return <div className="storefront">
@@ -454,7 +590,7 @@ function App() {
       <section className="shop-section" id="shop"><div className="shop-heading"><div><div className="eyebrow"><span></span> THE LITTLEFOLK EDIT</div><h2>Good things, <em>gathered.</em></h2><p>Useful, beautiful, and made to be enjoyed every day.</p></div><a href="#shop" className="text-link" onClick={() => { setCategory('All pieces'); setQuery(''); }}>View all pieces <ArrowRight size={15} /></a></div>
         <div className="shop-controls"><div className="category-tabs" role="tablist" aria-label="Product categories">{categories.map(name => <button key={name} role="tab" aria-selected={category === name} className={category === name ? 'category-tab active' : 'category-tab'} onClick={() => { setCategory(name); setShowWishlist(false); }}>{name}</button>)}</div><label className="sort-select"><SlidersHorizontal size={15} /><span>Sort:</span><select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="newest">Recently added</option></select><ChevronDown size={13} /></label></div>
         <div className="results-label" id="product-results-anchor"><span>{visibleProducts.length} lovely {visibleProducts.length === 1 ? 'find' : 'finds'}</span>{query && <button onClick={() => setQuery('')}>Clear search <X size={12} /></button>}</div>
-        {visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product, index) => <article className="product-card" key={product._id}><a className="product-image" href={`/products/${encodeURIComponent(productSlug(product))}`} onClick={e => { e.preventDefault(); openProduct(product); }} aria-label={`View ${product.name}`}><img src={product.image} alt={product.name} loading={index > 1 ? 'lazy' : 'eager'} decoding="async" onError={e => { if (e.currentTarget.dataset.fallback) return; e.currentTarget.dataset.fallback = 'true'; e.currentTarget.src = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=700&q=75'; }} />{product.badge && <span className="product-badge">{product.badge}</span>}<span className="quick-view">Quick view <ArrowUpRight size={14} /></span></a><button className={`heart-button ${wishlist.includes(product._id) ? 'is-loved' : ''}`} aria-label={wishlist.includes(product._id) ? 'Remove from favourites' : 'Add to favourites'} onClick={() => toggleWish(product._id)}><Heart size={17} fill={wishlist.includes(product._id) ? 'currentColor' : 'none'} /></button><div className="product-meta"><div className="product-title-row"><h3><a href={`/products/${encodeURIComponent(productSlug(product))}`} onClick={e => { e.preventDefault(); openProduct(product); }}>{product.name}</a></h3><span>{money(product.price)}</span></div><div className="product-sub-row"><span>{product.category}</span><span>{product.stock > 0 ? 'In stock' : 'Sold out'}</span></div><button className="add-button" disabled={!product.stock} onClick={() => addToCart(product)}><span>{product.stock ? 'Add to bag' : 'Sold out'}</span>{product.stock > 0 && <Plus size={15} />}</button></div></article>)}</div> : <div className="empty-state"><Search size={24} /><h3>No little finds here</h3><p>Try a different search or browse all pieces.</p><button onClick={() => { setCategory('All pieces'); setQuery(''); }}>Show everything</button></div>}
+        {visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product, index) => <article className="product-card" key={product._id}><a className="product-image" href={`/products/${encodeURIComponent(productSlug(product))}`} onClick={e => { e.preventDefault(); openProduct(product); }} aria-label={`View ${product.name}`}><img src={thumbUrl(product.image)} alt={product.name} loading={index > 3 ? 'lazy' : 'eager'} decoding="async" onError={e => { if (e.currentTarget.dataset.fallback) return; e.currentTarget.dataset.fallback = 'true'; e.currentTarget.src = 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?auto=format&fit=crop&w=540&q=75'; }} />{product.badge && <span className="product-badge">{product.badge}</span>}<span className="quick-view">Quick view <ArrowUpRight size={14} /></span></a><button className={`heart-button ${wishlist.includes(product._id) ? 'is-loved' : ''}`} aria-label={wishlist.includes(product._id) ? 'Remove from favourites' : 'Add to favourites'} onClick={() => toggleWish(product._id)}><Heart size={17} fill={wishlist.includes(product._id) ? 'currentColor' : 'none'} /></button><div className="product-meta"><div className="product-title-row"><h3><a href={`/products/${encodeURIComponent(productSlug(product))}`} onClick={e => { e.preventDefault(); openProduct(product); }}>{product.name}</a></h3><span>{money(product.price)}</span></div><div className="product-sub-row"><span>{product.category}</span><span>{product.stock > 0 ? 'In stock' : 'Sold out'}</span></div><button className="add-button" disabled={!product.stock} onClick={() => addToCart(product)}><span>{product.stock ? 'Add to bag' : 'Sold out'}</span>{product.stock > 0 && <Plus size={15} />}</button></div></article>)}</div> : <div className="empty-state"><Search size={24} /><h3>No little finds here</h3><p>Try a different search or browse all pieces.</p><button onClick={() => { setCategory('All pieces'); setQuery(''); }}>Show everything</button></div>}
         <div className="browse-more"><span>Good things take time to find.</span><ArrowDown size={15} /><span>You've seen {visibleProducts.length} of {products.length} pieces</span></div>
       </section>
       <section className="story-band" id="story"><div className="story-photo"><img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=85" alt="Natural materials and calming home details" loading="lazy" /></div><div className="story-copy"><div className="eyebrow"><span></span> A NOTE FROM US</div><h2>A little less rush.<br /><em>A little more lovely.</em></h2><p>We believe the everyday deserves a little more thought. So we seek out useful, lasting things, made with care and chosen to bring a bit of joy to the small moments.</p><a href="#shop" className="text-link">A little about us <ArrowRight size={15} /></a></div></section>
@@ -465,7 +601,7 @@ function App() {
         <div>
           <a className="brand footer-brand" href="/" onClick={event => { event.preventDefault(); navigatePage('/'); }}>little<span>folk</span><i>®</i></a>
           <p>Thoughtful little things for everyday living.</p>
-          <div className="socials">{socialProfiles.map(profile => profile.href ? <a key={profile.label} href={profile.href} target="_blank" rel="noopener noreferrer" aria-label={`Littlefolk on ${profile.label}`} title={profile.label}>{profile.text}</a> : <span key={profile.label} title={`${profile.label} profile URL not configured`} aria-label={`${profile.label} profile link not configured`}>{profile.text}</span>)}</div>
+          <div className="socials">{socialProfiles.map(profile => <a key={profile.label} href={profile.href} target="_blank" rel="noopener noreferrer" aria-label={`Littlefolk on ${profile.label}`} title={profile.label}>{profile.icon}</a>)}</div>
         </div>
         <div>
           <b>Come on in</b>
@@ -523,7 +659,7 @@ function App() {
       </div>
     </footer>
 
-    {drawer && <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) { setDrawer(false); setCheckout(false); } }}><aside className="cart-drawer" aria-label="Shopping bag"><div className="drawer-head"><div><div className="eyebrow"><span></span> YOUR LITTLE FINDS</div><h2>{checkout ? 'Delivery details' : 'Your bag'} <small>({cartCount})</small></h2></div><button className="icon-button" onClick={() => { setDrawer(false); setCheckout(false); }} aria-label="Close bag"><X size={20} /></button></div>{orderSuccess ? <div className="order-success" role="status"><div className="order-success-icon"><Check size={24} /></div><div className="eyebrow"><span></span> ORDER RECEIVED</div><h3>You have ordered these things</h3>{orderSuccess.items && orderSuccess.items.length > 0 && <div className="order-items-summary">{orderSuccess.items.map((item, i) => <div key={i} className="order-item-row"><span>{item.name} × {item.quantity}</span><b>{money(item.unitPrice * item.quantity)}</b></div>)}</div>}<p>Order <b>{orderSuccess.orderNumber}</b> will be delivered within 24 hours.</p><div className="order-success-total"><span>Total · {orderSuccess.paymentMethod === 'cod' ? 'Cash on delivery' : paymentMethods.find(method => method.id === orderSuccess.paymentMethod)?.label || orderSuccess.paymentMethod}</span><b>{money(orderSuccess.total)}</b></div>{orderSuccess.paymentInstructions && <div className="payment-instructions success">{orderSuccess.paymentInstructions}</div>}<small>{orderSuccess.notification === 'queued' ? `Your confirmation email is on its way to ${email}. Please check your inbox and spam folder.` : 'Email updates are unavailable right now. Please contact the shop.'}</small><a className="order-complaint-link" href={complaintPath(orderSuccess.orderNumber)} onClick={event => { event.preventDefault(); setDrawer(false); setOrderSuccess(null); navigatePage(complaintPath(orderSuccess.orderNumber)); }}>Order not received or something wrong? Submit a complaint</a><button className="checkout-button" onClick={() => { setOrderSuccess(null); setDrawer(false); setNotice(`Order ${orderSuccess.orderNumber} placed — thank you!`); }}>Continue shopping <ArrowRight size={16} /></button></div> : checkout ? <><button className="back-link" onClick={() => setCheckout(false)}><ArrowLeft size={14} /> Back to bag</button><form className="checkout-form" onSubmit={placeOrder}><p>Guest checkout — no account is required. Choose your preferred payment method below.</p><fieldset className="payment-options"><legend>Payment method</legend>{paymentMethods.map(method => <label key={method.id} className={`payment-option ${paymentMethod === method.id ? 'selected' : ''} ${!method.available ? 'unavailable' : ''}`}><input type="radio" name="paymentMethod" value={method.id} checked={paymentMethod === method.id} disabled={!method.available} onChange={() => setPaymentMethod(method.id)} /><span><b>{method.label}</b><small>{method.available ? method.id === 'cod' ? 'Pay when your parcel arrives' : 'Manual transfer · admin verification required' : 'Account details not configured yet'}</small></span></label>)}</fieldset>{selectedPayment && <div className="payment-instructions">{selectedPayment.instructions}</div>}{paymentMethod !== 'cod' && <label>Transaction reference (optional)<input name="paymentReference" maxLength="120" autoComplete="off" placeholder="Transaction ID / reference" /></label>}{checkoutError && <div className="checkout-error" role="alert">{checkoutError}</div>}<label>Full name<input name="name" required autoComplete="name" /></label><label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label><label>Phone number<input name="phone" required autoComplete="tel" placeholder="03XX XXXXXXX" /></label><label>Delivery address<input name="address" required autoComplete="street-address" /></label><div className="form-row"><label>City<input name="city" required autoComplete="address-level2" /></label><label>Postal code<input name="postal" required autoComplete="postal-code" /></label></div><div className="checkout-total"><span>Total incl. delivery</span><b>{money(subtotal + shipping)}</b></div><button className="checkout-button" disabled={busy || !cart.length}>{busy ? 'Placing order…' : `Place order · ${selectedPayment?.label || 'Cash on delivery'}`} <ArrowRight size={16} /></button><small className="secure-note"><ShieldCheck size={13} /> Your details are sent securely to the shop.</small></form></> : cart.length ? <><div className="cart-items">{cart.map(item => <div className="cart-item" key={item.product._id}><img src={item.product.image} alt="" /><div className="cart-item-copy"><b>{item.product.name}</b><small>{money(item.product.price)}</small><div className="quantity"><button onClick={() => updateQuantity(item.product._id, -1)} aria-label="Remove one"><Minus size={12} /></button><span>{item.quantity}</span><button onClick={() => updateQuantity(item.product._id, 1)} aria-label="Add one"><Plus size={12} /></button></div></div><b className="line-price">{money(item.product.price * item.quantity)}</b></div>)}</div><div className="cart-bottom"><div className="delivery-progress"><div><Truck size={15} />{subtotal >= 5000 ? 'You unlocked free delivery!' : `Add ${money(5000 - subtotal)} for free delivery`}</div><div className="progress-track"><span style={{ width: `${Math.min(subtotal / 5000 * 100, 100)}%` }} /></div></div><div className="subtotal-row"><span>Subtotal</span><b>{money(subtotal)}</b></div><div className="subtotal-row"><span>Delivery</span><b>{shipping ? money(shipping) : 'Free'}</b></div>{whatsAppOrderUrl && <a className="whatsapp-order-button" href={whatsAppOrderUrl}><MessageCircle size={16} /> Ask or order on WhatsApp</a>}<button className="checkout-button" onClick={() => { setCheckoutError(''); setOrderSuccess(null); setCheckout(true); }}>Continue to checkout <ArrowRight size={16} /></button><div className="secure-note"><ShieldCheck size={13} /> Secure checkout · Cash on delivery</div></div></> : <div className="empty-cart"><ShoppingBag size={28} /><h3>Your bag is taking a little nap.</h3><p>Let's find it something lovely.</p><button className="primary-link" onClick={() => setDrawer(false)}>Explore the shop <ArrowRight size={14} /></button></div>}</aside></div>}
+    {drawer && <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) { setDrawer(false); setCheckout(false); setOrderSuccess(null); } }}><aside className="cart-drawer" aria-label="Shopping bag"><div className="drawer-head"><div><div className="eyebrow"><span></span> YOUR LITTLE FINDS</div><h2>{checkout ? 'Delivery details' : 'Your bag'} <small>({cartCount})</small></h2></div><button className="icon-button" onClick={() => { setDrawer(false); setCheckout(false); setOrderSuccess(null); }} aria-label="Close bag"><X size={20} /></button></div>{orderSuccess ? <div className="order-success" role="status"><div className="order-success-icon"><Check size={24} /></div><div className="eyebrow"><span></span> ORDER RECEIVED</div><h3>You have ordered these things</h3>{orderSuccess.items && orderSuccess.items.length > 0 && <div className="order-items-summary">{orderSuccess.items.map((item, i) => <div key={i} className="order-item-row"><span>{item.name} × {item.quantity}</span><b>{money(item.unitPrice * item.quantity)}</b></div>)}</div>}<p>Order <b>{orderSuccess.orderNumber}</b> will be delivered within 24 hours.</p><div className="order-success-total"><span>Total · {orderSuccess.paymentMethod === 'cod' ? 'Cash on delivery' : paymentMethods.find(method => method.id === orderSuccess.paymentMethod)?.label || orderSuccess.paymentMethod}</span><b>{money(orderSuccess.total)}</b></div>{orderSuccess.paymentInstructions && <div className="payment-instructions success">{orderSuccess.paymentInstructions}</div>}<small>{orderSuccess.notification === 'queued' ? `Your confirmation email is on its way to ${orderSuccess.email || 'your email'}. Please check your inbox and spam folder.` : 'Email updates are unavailable right now. Please contact the shop.'}</small><button type="button" className="print-receipt-btn" style={{ width: '100%', justifyContent: 'center', marginTop: '10px' }} onClick={() => setReceiptOrder(orderSuccess)}><Printer size={15} /> Print / Save Receipt</button><a className="order-complaint-link" href={complaintPath(orderSuccess.orderNumber)} onClick={event => { event.preventDefault(); setDrawer(false); setOrderSuccess(null); navigatePage(complaintPath(orderSuccess.orderNumber)); }}>Order not received or something wrong? Submit a complaint</a><button className="checkout-button" onClick={() => { setOrderSuccess(null); setDrawer(false); setNotice(`Order ${orderSuccess.orderNumber} placed — thank you!`); }}>Continue shopping <ArrowRight size={16} /></button></div> : checkout ? <><button className="back-link" onClick={() => setCheckout(false)}><ArrowLeft size={14} /> Back to bag</button><form className="checkout-form" onSubmit={placeOrder}><p>Guest checkout — no account is required. Choose your preferred payment method below.</p><fieldset className="payment-options"><legend>Payment method</legend>{paymentMethods.map(method => <label key={method.id} className={`payment-option ${paymentMethod === method.id ? 'selected' : ''} ${!method.available ? 'unavailable' : ''}`}><input type="radio" name="paymentMethod" value={method.id} checked={paymentMethod === method.id} disabled={!method.available} onChange={() => setPaymentMethod(method.id)} /><span><b>{method.label}</b><small>{method.available ? method.id === 'cod' ? 'Pay when your parcel arrives' : 'Manual transfer · admin verification required' : 'Account details not configured yet'}</small></span></label>)}</fieldset>{selectedPayment && <div className="payment-instructions">{selectedPayment.instructions}</div>}{paymentMethod !== 'cod' && <label>Transaction reference / ID *<input name="paymentReference" required minLength="3" maxLength="120" autoComplete="off" placeholder="Enter Transaction ID / Reference" /></label>}{checkoutError && <div className="checkout-error" role="alert">{checkoutError}</div>}<label>Full name<input name="name" required autoComplete="name" /></label><label>Email address<input name="email" type="email" value={checkoutEmail} onChange={e => setCheckoutEmail(e.target.value)} placeholder="Enter email for order confirmation" required autoComplete="off" /></label><label>Phone number<input name="phone" required autoComplete="tel" placeholder="03XX XXXXXXX" /></label><label>Delivery address<input name="address" required autoComplete="street-address" /></label><div className="form-row"><label>City<input name="city" required autoComplete="address-level2" /></label><label>Postal code<input name="postal" required autoComplete="postal-code" /></label></div><div className="checkout-total"><span>Total incl. delivery</span><b>{money(subtotal + shipping)}</b></div><button className="checkout-button" disabled={busy || !cart.length}>{busy ? 'Placing order…' : `Place order · ${selectedPayment?.label || 'Cash on delivery'}`} <ArrowRight size={16} /></button><small className="secure-note"><ShieldCheck size={13} /> Your details are sent securely to the shop.</small></form></> : cart.length ? <><div className="cart-items">{cart.map(item => <div className="cart-item" key={item.product._id}><img src={item.product.image} alt="" /><div className="cart-item-copy"><b>{item.product.name}</b><small>{money(item.product.price)}</small><div className="quantity"><button onClick={() => updateQuantity(item.product._id, -1)} aria-label="Remove one"><Minus size={12} /></button><span>{item.quantity}</span><button onClick={() => updateQuantity(item.product._id, 1)} aria-label="Add one"><Plus size={12} /></button></div></div><b className="line-price">{money(item.product.price * item.quantity)}</b></div>)}</div><div className="cart-bottom"><div className="delivery-progress"><div><Truck size={15} />{subtotal >= 5000 ? 'You unlocked free delivery!' : `Add ${money(5000 - subtotal)} for free delivery`}</div><div className="progress-track"><span style={{ width: `${Math.min(subtotal / 5000 * 100, 100)}%` }} /></div></div><div className="subtotal-row"><span>Subtotal</span><b>{money(subtotal)}</b></div><div className="subtotal-row"><span>Delivery</span><b>{shipping ? money(shipping) : 'Free'}</b></div>{whatsAppOrderUrl && <a className="whatsapp-order-button" href={whatsAppOrderUrl}><MessageCircle size={16} /> Ask or order on WhatsApp</a>}<button className="checkout-button" onClick={() => { setCheckoutError(''); setOrderSuccess(null); setCheckout(true); }}>Continue to checkout <ArrowRight size={16} /></button><div className="secure-note"><ShieldCheck size={13} /> Secure checkout · Cash on delivery</div></div></> : <div className="empty-cart"><ShoppingBag size={28} /><h3>Your bag is taking a little nap.</h3><p>Let's find it something lovely.</p><button className="primary-link" onClick={() => setDrawer(false)}>Explore the shop <ArrowRight size={14} /></button></div>}</aside></div>}
 
     {selected && <div className="overlay modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) closeProduct(); }}><section className="product-modal"><button className="modal-close icon-button" onClick={closeProduct} aria-label="Close"><X size={20} /></button><div className="modal-image"><img src={selected.image} alt={selected.name} decoding="async" /></div><div className="modal-details"><div className="eyebrow"><span></span> {selected.category}</div><h2>{selected.name}</h2><div className="modal-price">{money(selected.price)} {selected.compareAtPrice > selected.price && <del>{money(selected.compareAtPrice)}</del>}</div><p>{selected.description}</p><div className="stock-note"><span></span> {selected.stock > 0 ? `${selected.stock} pieces ready to ship` : 'Currently out of stock'}</div><button className="checkout-button" disabled={!selected.stock} onClick={() => { addToCart(selected); closeProduct(); setDrawer(true); }}>Add to bag <Plus size={16} /></button><div className="modal-promise"><Truck size={15} /> Free delivery over Rs. 5,000</div></div></section></div>}
 
@@ -587,6 +723,10 @@ function App() {
                   <a className="order-complaint-link" href={complaintPath(trackedOrder.orderNumber)} onClick={event => { event.preventDefault(); setOrdersOpen(false); navigatePage(complaintPath(trackedOrder.orderNumber)); }}>
                     Report a problem with this order
                   </a>
+
+                  <button type="button" className="print-receipt-btn" style={{ width: '100%', justifyContent: 'center', marginTop: '10px' }} onClick={() => setReceiptOrder(trackedOrder)}>
+                    <Printer size={15} /> Print / Save Receipt
+                  </button>
 
                   {trackedOrder.status === 'placed' ? (
                     <div className="customer-order-actions">
@@ -739,12 +879,6 @@ function App() {
                 <Package size={16} /> View &amp; Manage Your Orders ({accountPagination.total || accountOrders.length})
               </button>
 
-              {user.role === 'admin' && (
-                <button className="checkout-button" style={{ marginTop: '10px' }} onClick={openAdmin}>
-                  Open admin dashboard <ArrowRight size={15} />
-                </button>
-              )}
-
               {user.hasPassword ? (
                 <details className="password-change">
                   <summary>Change password</summary>
@@ -826,16 +960,12 @@ function App() {
                 </>
               ) : (
                 <>
-                  <h2>{authMode === 'register' ? 'Come on in.' : 'Welcome back.'}</h2>
-                  <p className="account-email">Sign in to see your orders and saved details.</p>
-                  <div className="auth-toggle">
-                    <button className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); setAuthError(''); setAuthNotice(''); }}>Sign in</button>
-                    <button className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); setAuthError(''); setAuthNotice(''); }}>Create account</button>
-                  </div>
+                  <h2>{authMode === 'register' ? 'Create account.' : 'Sign in.'}</h2>
+                  <p className="account-email">{authMode === 'register' ? 'Join Littlefolk to view and manage your orders.' : 'Sign in to see your orders and saved details.'}</p>
                   {googleEnabled && <><a className="google-signin" href="/api/v1/auth/google"><span aria-hidden="true">G</span> Continue with Google</a><div className="auth-divider"><span>or use email</span></div></>}
                   <form className="auth-form" onSubmit={submitAuth}>
                     {authMode === 'register' && <label>Your name<input name="name" required minLength="2" autoComplete="name" /></label>}
-                    <label>Email address<input type="email" name="email" defaultValue={email} required autoComplete="email" /></label>
+                    <label>Email address<input type="email" name="email" required autoComplete="email" /></label>
                     <label>
                       Password
                       <div className="password-input-wrap">
@@ -864,13 +994,15 @@ function App() {
                     {authError && <div className="auth-error" role="alert">{authError}</div>}
                     <button className="checkout-button">{authMode === 'register' ? 'Create account' : 'Sign in'} <ArrowRight size={15} /></button>
                   </form>
-                  <div className="auth-switch-row">
-                    <span>{authMode === 'register' ? 'Already have an account?' : 'New to Littlefolk?'}</span>
-                    <button type="button" onClick={() => { setAuthMode(authMode === 'register' ? 'login' : 'register'); setAuthError(''); setAuthNotice(''); }}>
-                      {authMode === 'register' ? 'Sign in' : 'Create an account'}
-                    </button>
+                  <div className="auth-bottom-footer">
+                    {authMode === 'login' && <button type="button" className="auth-text-button" style={{ margin: 0 }} onClick={() => { setAuthMode('forgot'); setAuthError(''); setAuthNotice(''); }}>Forgot password?</button>}
+                    <div className="auth-switch-row" style={{ marginTop: 0 }}>
+                      <span>{authMode === 'register' ? 'Already have an account?' : 'New to Littlefolk?'}</span>
+                      <button type="button" onClick={() => { setAuthMode(authMode === 'register' ? 'login' : 'register'); setAuthError(''); setAuthNotice(''); }}>
+                        {authMode === 'register' ? 'Sign in' : 'Create account'}
+                      </button>
+                    </div>
                   </div>
-                  {authMode === 'login' && <button className="auth-text-button" onClick={() => { setAuthMode('forgot'); setAuthError(''); setAuthNotice(''); }}>Forgot password?</button>}
                 </>
               )}
             </>
@@ -879,8 +1011,7 @@ function App() {
       </div>
     )}
 
-    {adminOpen && authChecked && user?.role === 'admin' && <AdminWorkspace onClose={closeAdmin} onProductsChanged={loadProducts} />}
-    {adminOpen && authChecked && user?.role !== 'admin' && <div className="admin-access-gate"><section><ShieldCheck size={30} /><h1>Admin access required</h1><p>{user ? 'This customer account does not have admin permissions.' : 'Sign in with the authorized admin account to manage the shop.'}</p><button className="checkout-button" onClick={openAccount}>{user ? 'View account' : 'Admin sign in'} <ArrowRight size={15} /></button><button className="auth-text-button" onClick={closeAdmin}>Back to shop</button></section></div>}
+    <ReceiptModal order={receiptOrder} onClose={() => setReceiptOrder(null)} />
     {whatsAppOrderUrl && <a className="whatsapp-float" href={whatsAppOrderUrl} aria-label="Contact Littlefolk on WhatsApp"><MessageCircle size={22} /><span>WhatsApp</span></a>}
     {notice && <div className="toast" role="status"><Check size={16} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={14} /></button></div>}
   </div>;

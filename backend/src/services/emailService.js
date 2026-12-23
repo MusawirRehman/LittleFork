@@ -67,6 +67,21 @@ export const queueSupportInquiry = inquiry => {
 
 export const queueSupportAcknowledgement = inquiry => enqueue(inquiry.email, 'support_acknowledgement', `We received your message: ${inquiry.subject}`, `Hi ${inquiry.name},\n\nThank you for contacting Littlefolk. Your report has been received and our team will contact you soon at this email address.\n\nReference: ${inquiry._id}${inquiry.orderNumber ? `\nOrder: ${inquiry.orderNumber}` : ''}\nSubject: ${inquiry.subject}\n\nLittlefolk Customer Care`);
 
+export async function sendDirectAdminReply(to, subject, text) {
+  const mailer = getTransporter();
+  if (mailer) {
+    try {
+      await mailer.sendMail({ from: process.env.MAIL_FROM.trim(), to, subject, text });
+      await EmailOutbox.create({ to, kind: 'support_reply', subject, text, status: 'sent', sentAt: new Date() }).catch(() => {});
+      return { delivery: 'sent' };
+    } catch (error) {
+      console.error('Direct admin reply failed, queuing for retry:', error.code || error.message || 'error');
+    }
+  }
+  await enqueue(to, 'support_reply', subject, text);
+  return { delivery: 'queued' };
+}
+
 let workerTimer;
 let workerBusy = false;
 export function startEmailWorker() {

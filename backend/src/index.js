@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { connectDatabase } from './config/db.js';
+import { ensureBootstrapAdmin } from './config/bootstrapAdmin.js';
+import { ensureCatalogSeeded } from './config/ensureCatalog.js';
 import Order from './models/Order.js';
 import Product from './models/Product.js';
 import authRoutes from './routes/auth.js';
@@ -35,6 +37,25 @@ app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(cookieParser());
 app.use(express.json({ limit: '32kb' }));
+let dbInitError = null;
+const dbReady = connectDatabase()
+  .then(async () => {
+    await ensureBootstrapAdmin().catch(err => console.error('Bootstrap admin sync error:', err.message));
+    await ensureCatalogSeeded().catch(err => console.error('Catalog seed error:', err.message));
+    void Order.updateMany({ status: 'cancelled', cancelledAt: { $exists: false } }, [{ $set: { cancelledAt: '$updatedAt', cancelledByEmail: '$email', cancellationSource: 'historical' } }]).catch(() => {});
+    startEmailWorker();
+  })
+  .catch(err => {
+    dbInitError = err;
+    console.error('MongoDB connection error:', err.message);
+  });
+
+app.use('/api', async (req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  await dbReady;
+  if (mongoose.connection.readyState === 1) return next();
+  return res.status(503).json({ message: dbInitError ? 'Database is unavailable. Please check MONGODB_URI and Atlas access.' : 'Connecting to database, please try again.' });
+});
 app.use('/api/v1/auth/password/forgot', rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use('/api/v1/storefront/contact', rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.use('/api/v1/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }));
@@ -68,9 +89,6 @@ if (existsSync(clientDist)) {
 app.use(notFound);
 app.use(errorHandler);
 
-await connectDatabase();
-await Order.updateMany({ status: 'cancelled', cancelledAt: { $exists: false } }, [{ $set: { cancelledAt: '$updatedAt', cancelledByEmail: '$email', cancellationSource: 'historical' } }]);
-startEmailWorker();
 const server = app.listen(port, () => console.info(`Littlefolk API listening on port ${port}`));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(async () => { const mongoose = await import('mongoose'); await mongoose.default.disconnect(); process.exit(0); }));
 
